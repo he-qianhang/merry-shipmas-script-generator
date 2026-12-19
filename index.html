@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>60秒帶貨短劇腳本生成器 · 60-Second Sales Drama Script Generator</title>
+<style>
+:root{--bg:#0f1a14;--card:#18261d;--ink:#f2ead8;--muted:#b9c4b4;--accent:#e8b44a;--red:#c8452c;--line:#2c4234}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:2.2rem 1.2rem 1rem;text-align:center}
+h1{margin:.2rem 0;font-size:clamp(1.5rem,4vw,2.4rem)}.sub{color:var(--muted);max-width:44rem;margin:.4rem auto}
+main{max-width:72rem;margin:0 auto;padding:1rem 1.2rem 3rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.1rem;margin-bottom:1rem}
+label{display:block;font-size:.85rem;color:var(--muted);margin:.6rem 0.25rem}
+input,textarea{width:100%;padding:.6rem;border-radius:8px;border:1px solid var(--line);background:#0c140f;color:var(--ink)}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:.8rem}
+button{background:var(--accent);color:#1c1503;border:0;border-radius:9px;padding:.65rem 1.1rem;font-weight:700;cursor:pointer;margin:.7rem.4rem 0 0}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(19rem,1fr));gap:1rem}
+.script{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1rem;white-space:pre-wrap;line-height:1.65}
+.script h3{margin:.1rem 0.5rem;color:var(--accent)}
+.timing{font-size:.85rem;color:var(--muted);border-top:1px dashed var(--line);margin-top:.7rem;padding-top:.6rem;white-space:normal}
+.ok{color:#8fd18a}.warn{color:#f0a35e} small{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+<div>🎄 Merry Shipmas</div>
+<h1>60 秒帶貨短劇腳本生成器</h1>
+<p class="sub" id="subtitle">輸入產品、賣點、目標買家，一鍵出 3 稿 60 秒劇情帶貨腳本，逐稿驗時：台詞字數／台詞秒數／動作秒數／合計。痛點先定死，翻盤必須由產品效果完成。</p>
+<button class="ghost" id="langBtn">English demo (for peer reviewers)</button>
+</header>
+<main>
+<section class="panel">
+<div class="row">
+<div><label>產品名 Product</label><input id="product" value="電熱水壺"></div>
+<div><label>核心賣點 Selling point</label><input id="selling" value="3 分鐘燒開一壺水，自動斷電不溢水"></div>
+<div><label>目標買家 Buyer</label><input id="buyer" value="早上趕時間的上班族"></div>
+</div>
+<button id="demoBtn">看免鑰匙演示（3 稿範例）</button>
+<button class="ghost" id="xmasBtn">🎁 聖誕禮物預設</button>
+<details style="margin-top:1rem">
+<summary>用自己的 OpenAI key 生成（BYOK）</summary>
+<p><small>鑰匙只存在你瀏覽器的 sessionStorage（關閉分頁即清除），請求直連 OpenAI 官方，不經過我們的伺服器。Your key stays in your browser tab and is sent only to OpenAI.</small></p>
+<div class="row">
+<div><label>OpenAI API key</label><input id="key" type="password" placeholder="sk-..." autocomplete="off"></div>
+<div><label>模型 Model（可改）</label><input id="model" value="gpt-4o-mini"></div>
+</div>
+<button id="genBtn">生成我的 3 稿</button>
+<button class="ghost" id="clearKeyBtn">清除鑰匙 Clear key</button>
+<span id="status"></span>
+</details>
+</section>
+<section class="grid" id="out"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// 台詞語速基準：中文已實測樣本 188 字 ≈ 47 秒 → 約 4 字/秒；英文約 2.5 詞/秒
+let lang='zh', currentScripts=[];
+function timing(dialogue,actionSec){
+const text=String(dialogue||'');
+const cjk=(text.match(/[一-鿿]/g)||[]).length;
+const words=(text.match(/[A-Za-z]+(?:'[A-Za-z]+)?/g)||[]).length;
+const en=words>cjk;
+const units=en?words:text.replace(/\s/g,'').length;
+const speak=units/(en?2.5:4), act=Number(actionSec)||0, total=speak+act;
+return {units,en,speak,act,total,ok:Math.abs(total-60)<=5};
+}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(scripts){
+currentScripts=scripts;
+$('out').innerHTML=scripts.map((s,i)=>{
+const t=timing(s.dialogue,s.actionSec), en=lang==='en';
+const head=en?`Script ${i+1} | ${esc(s.title)}`:`稿 ${i+1}｜${esc(s.title)}`;
+const pain=en?'<b>Pain point:</b> ':'<b>痛點：</b>', dlg=en?'<b>Dialogue:</b> ':'<b>台詞：</b>';
+const line=en?`Dialogue ${t.units} words · ~${t.speak.toFixed(1)}s speaking · ${t.act}s action · ~${t.total.toFixed(1)}s total `
+:`台詞 ${t.units} 字 · 台詞約 ${t.speak.toFixed(1)} 秒 · 動作 ${t.act} 秒 · 合計約 ${t.total.toFixed(1)} 秒 `;
+const verdict=t.ok?(en?'✓ within 60±5s':'✓ 落在 60±5 秒'):(en?'⚠ outside 60±5s — add a beat or trim, no filler':'⚠ 未落在 60±5 秒，需補戲或刪減（不許灌水）');
+return `<article class="script"><h3>${head}</h3>${pain}${esc(s.pain)}\n\n${esc(s.body)}\n\n${dlg}${esc(s.dialogue)}`+
+`<div class="timing">${line}<span class="${t.ok?'ok':'warn'}">${verdict}</span></div>`+
+`<button class="ghost" data-copy="${i}">${en?'Copy script':'複製本稿'}</button></article>`;
+}).join('');
+document.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{
+const s=currentScripts[Number(b.dataset.copy)], t=timing(s.dialogue,s.actionSec);
+navigator.clipboard.writeText(`${s.title}\n${s.pain}\n\n${s.body}\n\n${s.dialogue}\n\n[${t.units} ${t.en?'words':'字'} · ~${t.total.toFixed(1)}s total]`);
+b.textContent=lang==='en'?'Copied ✓':'已複製 ✓';
+});
+}
+// 演示範例：依 v3 口令邏輯寫的範例稿（痛點→產品效果→翻盤），供免鑰匙試看
+const DEMO=[
+{title:'遲到早晨',pain:'鬧鐘沒響，離出門只剩十分鐘，還想喝口熱水沖咖啡。',
+body:'小林蓬頭垢面衝進廚房，舊水壺燒半天沒動靜，急得原地轉圈。\n室友把新水壺推過來：「用這個，三分鐘。」小林半信半疑按下開關，轉身去換衣服。\n衣服換好，壺正好跳閘，水開了，一滴沒溢。沖咖啡、裝杯，一氣呵成。\n小林拎包出門，回頭比讚：「以後早晨就靠它了。」',
+dialogue:'完了完了，又睡過頭了！鬧鐘怎麼沒響啊，離出門就剩十分鐘，我咖啡還沒沖，臉也沒洗呢！這破壺燒了五分鐘還沒開，急死我了。用這個，昨天剛到的，三分鐘燒開一壺，還自動斷電不溢水。真的假的？我先去換衣服，你幫我看著點。哇，我衣服剛換好它就跳了，水開得正正好，一滴都沒灑出來！沖咖啡、裝杯子，一氣呵成。謝了啊，以後每個早晨，就靠它救命了！對了，這壺多少錢？不貴的話我給我媽也買一個，她早上燒水也總是等半天。連結發你了。',
+  actionSec:13},
+{title:'深夜泡麵',pain:'加班到半夜，想泡碗麵，舊壺水垢厚、燒得慢，還怕溢水短路。',
+body:'阿哲盯著舊壺裡的白垢，皺眉倒掉。\n換新壺接水，按下開關，靠在門邊刷手機。\n水開自動斷電，熱水沖進泡麵碗，香氣冒出來。\n阿哲捧碗坐下：「半夜這一口，值了。」',
+dialogue:'加班到一點多，肚子餓得咕咕叫，就想泡碗麵吃口熱的。這舊壺裡全是水垢，燒半天不開，還老怕它溢出來把插座弄濕。換新的試試，聽說三分鐘就好，我先把麵餅和調料放好。哎，好了？水開自己就斷電了，一點沒灑，壺身也不燙手。熱水往碗裡一沖，麵香一下子就冒出來了。半夜回家這一口熱乎的，真的值了，明天我再也不點外賣了。這壺還挺好洗的，口子大，手能伸進去。以前那個舊的，刷都刷不乾淨，早就該換了，怪我一直拖著沒買。',
+  actionSec:14},
+{title:'給爸媽的禮物',pain:'爸媽用明火燒水，忘關火燒乾過一次，女兒一直不放心。',
+body:'女兒回家，看見灶上燒乾的水壺，臉色一變。\n她拿出新水壺演示：加水、按鍵、水開自己跳閘。\n媽媽親手試一次，水開自動斷電，笑出聲。\n女兒抱抱媽媽：「以後不用守著灶台了。」',
+dialogue:'媽，上次灶上的水壺燒乾，多危險啊，我在外地聽著都後怕，你們別再用明火燒水了。這次我給你們帶了個電熱水壺，三分鐘燒開一壺，水一開它自己就斷電，就算忘了關也沒事。你親手試試，加水，按這個鍵就行。哎，真的自己跳了，還一點沒溢出來！以後啊，你就不用守著灶台等水開了，燒上水去看電視都行。爸，你也來試一次，記住啊，水別加超過這條線。好，我記住了。以後咱家燒水就用它，安全，我也放心。',
+  actionSec:13}
+];
+// 聖誕預設專屬範例：產品換了，演示稿也必須跟著換，不能還演電熱水壺
+const XMAS=[
+{title:'冷掉的咖啡',pain:'開會兩小時回來，咖啡涼透了，同事每天都要倒掉重泡。',
+body:'小美開完會回到工位，端起咖啡喝一口，皺眉倒掉。\n阿哲把聖誕禮盒推過來：「試試這個，放著不用管。」\n兩小時後小美再端起來，熱氣還在冒，她眼睛一亮。\n她舉杯對阿哲笑：「今年聖誕禮物，你贏了。」',
+dialogue:'又涼了！我這咖啡早上泡的，開個會回來就涼透了，每天都要倒掉重泡，浪費又麻煩。聖誕禮物提前送你，恆溫馬克杯，咖啡放兩小時還是熱的，禮盒裝的，好看吧？真的假的，我先去開會，你幫我看著。兩小時了，我回來了——哇，還冒熱氣！喝一口，溫度剛剛好，跟剛泡的一樣。以後我再也不用一天泡三回咖啡了。阿哲，今年聖誕禮物你贏了，連結發我，我給組裡每人送一個。對了，它費電嗎？不用充電，插著就能恆溫，那我放心了，工位上正好有插座。',
+  actionSec:13},
+{title:'加班的熱可可',pain:'聖誕夜加班，熱可可放一會兒就涼，越喝越沒勁。',
+body:'辦公室只剩小宇一人，熱可可涼了，他對著螢幕嘆氣。\n他拆開同事留的禮盒，把可可倒進恆溫杯。\n改完最後一頁，他端起杯子，還是熱的。\n小宇對著窗外燈火舉杯：「聖誕快樂。」',
+dialogue:'聖誕夜還在加班就算了，熱可可放十分鐘就涼了，越喝越沒勁，越改越困。這是誰放我桌上的禮盒？恆溫馬克杯，說是放兩小時還是熱的。倒進去試試，我先把最後這頁改完。改完了，端起來——還是熱的！可可的香味都還在。行吧，有這杯熱的陪著，今晚這班加得也不算太慘。聖誕快樂，明年我也要給同事送這個，禮盒裝的，送人有面子。明天我先給隔壁組的小林送一個，她天天跟我抱怨咖啡涼，這下她沒話說了。',
+  actionSec:13},
+{title:'送媽媽的禮物',pain:'媽媽喝茶總是放涼了又熱，熱了又涼，一天熱好幾回。',
+body:'女兒回家，看見媽媽又把涼茶倒回鍋裡熱。\n她拿出聖誕禮盒，泡好茶放進恆溫杯，陪媽媽看電視。\n一集看完，媽媽端起杯子，茶還是熱的，笑出聲。\n女兒靠在媽媽肩上：「以後不用來回熱茶了。」',
+dialogue:'媽，你這茶又涼了？一天到晚熱了涼、涼了熱，鍋都快被你用壞了。聖誕禮物，恆溫馬克杯，茶放兩小時還是熱的，禮盒裝的，紅色，你喜歡的顏色。泡好放這兒，咱倆看電視，一集看完你再喝。哎，真的還是熱的！溫度剛剛好，不燙嘴。行，以後我不用來回跑廚房熱茶了，就坐這兒慢慢喝。爸，你也別眼饞，你的在櫃子裡，自己拆去。以後你倆一人一個，看電視喝茶不用起身，我在外地也放心多了，真的。',
+  actionSec:13}
+];
+// English demo set so peer reviewers can actually evaluate the scripts
+const DEMO_EN=[
+{title:'Late Morning',pain:'Alarm failed, ten minutes to leave, still needs coffee.',
+body:'Lin rushes into the kitchen. The old kettle has heated for five minutes and the water is barely warm.\nHer roommate slides over the new kettle: "Three minutes. Watch."\nLin gets dressed; the kettle clicks off exactly as she returns, not a drop spilled.\nCoffee poured, bag grabbed, out the door on time.',
+dialogue:"I overslept again! My alarm didn't go off, I have ten minutes before I leave, and I still need coffee. This old kettle has been heating for five minutes and the water is barely warm. Use the new one. It boils a full pot in three minutes and shuts itself off, so nothing spills. Really? Watch it for me while I get dressed. Done already? The water is boiling and not a drop spilled. Coffee poured, travel mug filled, and I am actually leaving on time. Send me the link. My mom waits forever for her kettle too, so I am buying her one for Christmas. It even cuts power if it boils dry, which is the part that lets me relax.",
+actionSec:13},
+{title:'The Cold Coffee',pain:'A two-hour meeting means the morning coffee gets poured away every day.',
+body:'Mia returns from a long meeting, sips her coffee, winces, pours it out.\nAlex slides over a Christmas gift box: "Try this. Just leave it."\nTwo hours later she picks up the mug — still steaming.\nShe raises it to Alex: "You win Christmas this year."',
+dialogue:"Cold again! I made this coffee this morning, sat through one meeting, and now I have to pour it away like every single day. Early Christmas present: a self-heating mug. Your coffee stays hot for two hours, and it comes in a gift box. Really? I have another meeting. Guard it for me. Two hours later and it is still steaming. One sip — perfect temperature, just like fresh. No more making coffee three times a day. Alex, you win Christmas this year. Send me the link, I am buying one for everyone on my team. It switches off when the mug is empty, so I never worry about leaving it on at my desk.",
+actionSec:13},
+{title:'A Gift for Mom',pain:'Mom once left a stovetop kettle to boil dry; her daughter worries from afar.',
+body:'The daughter comes home and sees the scorched stovetop kettle, face falling.\nShe demos the new electric kettle: fill, press, it clicks off by itself.\nMom tries it herself; the water boils and shuts off, and she laughs.\n"No more standing guard over the stove."',
+dialogue:"Mom, that stovetop kettle boiled dry last month. I heard about it from three cities away and I have worried ever since. No more open flame, okay? This electric kettle boils a full pot in three minutes, and when the water is ready it switches itself off, even if you forget it. Try it yourself: fill it, press this button, that is all. Oh! It clicked off on its own, and nothing spilled. Now you can boil water and go watch your show. Dad, your turn. Remember, never fill past this line. Got it. From now on, this kettle does the worrying for us. That is the whole gift, really: hot water, no stove, and one less thing to worry about.",
+actionSec:13}
+];
+$('demoBtn').onclick=()=>render(lang==='en'?DEMO_EN:DEMO);
+$('xmasBtn').onclick=()=>{
+if(lang==='en'){$('product').value='Self-heating mug';$('selling').value='Coffee stays hot for two hours, Christmas gift box';$('buyer').value='Someone buying a Christmas gift for a coworker';render(DEMO_EN);}
+else{$('product').value='恆溫馬克杯';$('selling').value='咖啡放兩小時還是熱的，聖誕禮盒裝';$('buyer').value='想送同事聖誕禮物的人';render(XMAS);}
+};
+$('langBtn').onclick=()=>{
+lang=lang==='en'?'zh':'en';
+$('langBtn').textContent=lang==='en'?'切回中文演示':'English demo (for peer reviewers)';
+$('subtitle').textContent=lang==='en'
+?'Enter a product, a selling point, and a buyer. Get 3 timed 60-second sales-drama scripts: the pain point is fixed first, and the product effect — not a prop — must cause the turnaround.'
+:'輸入產品、賣點、目標買家，一鍵出 3 稿 60 秒劇情帶貨腳本，逐稿驗時：台詞字數／台詞秒數／動作秒數／合計。痛點先定死，翻盤必須由產品效果完成。';
+$('demoBtn').textContent=lang==='en'?'See the no-key demo (3 scripts)':'看免鑰匙演示（3 稿範例）';
+$('xmasBtn').textContent=lang==='en'?'🎁 Christmas gift preset':'🎁 聖誕禮物預設';
+$('genBtn').textContent=lang==='en'?'Generate my 3 scripts':'生成我的 3 稿';
+render(lang==='en'?DEMO_EN:DEMO);
+};
+$('key').value=sessionStorage.getItem('byok_key')||'';
+$('clearKeyBtn').onclick=()=>{sessionStorage.removeItem('byok_key');$('key').value='';$('status').textContent=lang==='en'?' Key cleared.':' 鑰匙已清除。';};
+$('genBtn').onclick=async()=>{
+const key=$('key').value.trim();
+if(!key){$('status').textContent=lang==='en'?' Paste your key first, or use the no-key demo above.':' 先貼你的 key，或用上面的免鑰匙演示。';return;}
+sessionStorage.setItem('byok_key',key);
+$('genBtn').disabled=true;
+$('status').textContent=lang==='en'?' Generating…':' 生成中…';
+const prompt=`你是60秒劇情帶貨短劇編劇。產品：${$('product').value}；賣點：${$('selling').value}；目標買家：${$('buyer').value}。
+寫3稿，硬規則：1)先定死一個具體痛點；2)翻盤必須由產品效果完成，不能只把產品當道具；3)替換測試：換掉產品故事就垮，才算合格；4)每稿台詞總字數≥180字（約4字/秒），台詞+動作合計落在60±5秒，不夠補戲不許灌水；5)效果用演示呈現，不誇大宣稱。
+只回JSON陣列，每項含 title,pain,body（分鏡）,dialogue（全部台詞連寫）,actionSec（動作秒數數字）。${lang==='en'?'Write all scripts in English; dialogue 105-125 words each.':''}`;
+try{
+const r=await fetch('https://api.openai.com/v1/chat/completions',{method:'POST',
+headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},
+body:JSON.stringify({model:$('model').value.trim(),messages:[{role:'user',content:prompt}],temperature:.8})});
+const j=await r.json();
+if(!r.ok) throw new Error(j.error?.message||r.status);
+const text=j.choices[0].message.content.replace(/```json|```/g,'').trim();
+const start=text.indexOf('['), end=text.lastIndexOf(']');
+if(start<0||end<=start) throw new Error(lang==='en'?'Model did not return a JSON array':'模型未回傳 JSON 陣列');
+const scripts=JSON.parse(text.slice(start,end+1));
+if(!Array.isArray(scripts)||!scripts.length) throw new Error(lang==='en'?'Empty script list':'腳本清單為空');
+render(scripts.map(s=>({title:s.title||'',pain:s.pain||'',body:s.body||'',dialogue:s.dialogue||'',actionSec:Number(s.actionSec)||13})));
+$('status').textContent=lang==='en'?' Done ✓':' 完成 ✓';
+}catch(e){$('status').textContent=(lang==='en'?' Failed: ':' 失敗：')+e.message;}
+finally{$('genBtn').disabled=false;}
+};
+render(DEMO);
+</script>
+</body>
+</html>
